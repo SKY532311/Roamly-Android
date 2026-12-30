@@ -252,98 +252,10 @@
 </style>
 <div id="app"></div>
 <script>
-  const initial = [
-    ["Vikas Sharma", "Delhi", "Travel enthusiast and food lover.", "rahul"],
-    [
-      "Rahul Sharma",
-      "Delhi",
-      "Private room · Wi-Fi · Kitchen",
-      "rahul",
-      "Host",
-      2,
-      4.8,
-      "room",
-    ],
-    [
-      "Priya Mehta",
-      "Jaipur",
-      "Shared room near the old city",
-      "priya",
-      "Host",
-      3,
-      4.9,
-      "home",
-    ],
-    [
-      "Amit Verma",
-      "Goa",
-      "Entire cabin · Beach access",
-      "amit",
-      "Host",
-      2,
-      4.7,
-      "cabin",
-    ],
-    [
-      "Neha Kapoor",
-      "Mumbai",
-      "Private room · AC · Wi-Fi",
-      "priya",
-      "Host",
-      1,
-      4.6,
-      "room",
-    ],
-    [
-      "The Food House",
-      "Delhi",
-      "Multi-cuisine • Meal for two in exchange for a short reel and two stories.",
-      "house",
-      "Restaurant",
-      2,
-      4.7,
-    ],
-    [
-      "Café Bloom",
-      "Delhi",
-      "Coffee and brunch for a photo story.",
-      "cafe",
-      "Café",
-      2,
-      4.5,
-    ],
-    [
-      "Spice Villa",
-      "Jaipur",
-      "Indian tasting menu for a food review.",
-      "spice",
-      "Restaurant",
-      4,
-      4.6,
-    ],
-    [
-      "The Urban Table",
-      "Mumbai",
-      "Rooftop dinner for a sunset reel.",
-      "urban",
-      "Restaurant",
-      4,
-      4.8,
-    ],
-  ];
-  let db = JSON.parse(localStorage.roamly || "null") || {
-    people: initial,
-    id: 0,
-    stars: {},
-    requests: [],
-    messages: [
-      [1, 0, "Welcome! What dates are you planning?"],
-      [5, 0, "We would love to collaborate with you."],
-    ],
-    reviews: [],
-  };
-  const people = db.people,
-    app = document.querySelector("#app"),
+  let db = {},
+    people = [],
+    busy = false;
+  const app = document.querySelector("#app"),
     esc = (v) =>
       String(v ?? "")
         .replaceAll("&", "&amp;")
@@ -351,18 +263,11 @@
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;");
   let stack = [],
-    page = db.started ? "Home" : "Welcome",
+    page = "Home",
     idx = 0,
     query = "",
     filter = "All",
     draft;
-  function save() {
-    try {
-      localStorage.roamly = JSON.stringify(db);
-    } catch (e) {
-      alert("Storage full. Changes may be lost.");
-    }
-  }
   function go(p, i = 0, q = "") {
     if (p === "Request") draft = null;
     stack.push([page, idx, query, filter]);
@@ -379,8 +284,7 @@
     return true;
   }
   function root(p = "Home") {
-    db.started = true;
-    save();
+
     go(p);
     stack = p === "Home" ? [] : [["Home", 0, "", "All"]];
   }
@@ -414,11 +318,8 @@
   function heart(i) {
     return btn(starred(i) ? "♥" : "♡", `toggle(${i},this)`, "heart");
   }
-  function toggle(i, b) {
-    db.stars[db.id + "-" + i] = !starred(i);
-    save();
-    b.innerHTML = starred(i) ? "♥" : "♡";
-    if (page === "Saved") render();
+  async function toggle(i, b) {
+    await change("star", {}, i, () => render());
   }
   function rating(i) {
     let rs = db.reviews.filter((r) => r.to === i),
@@ -546,7 +447,7 @@
             )
             .join(""),
         ) +
-        "<p><small>Offline demo · Switch profiles to try both sides.</small></p>";
+        "<p><small>Explore community listings · Times in IST</small></p>";
     }
     if (["Hosts", "Dining", "Explore", "Saved"].includes(page)) {
       title =
@@ -597,7 +498,9 @@
         a[5] +
         " guests</span><span class=tag>" +
         a[4] +
-        "</span>" +
+        " · ₹" +
+        a[8] +
+        " per booking</span>" +
         row(
           link("Message", "Chat", idx, "light") +
             link(
@@ -673,13 +576,28 @@
                 (incoming ? "From " : "To ") +
                 esc(people[other][0]) +
                 summary(r.data) +
+                "<b>₹" +
+                r.amount / 100 +
+                "</b>" +
+                (!incoming && r.status === "Awaiting payment"
+                  ? btn("Pay securely", "payment(" + r.key + ",false)") +
+                    btn("Check payment", "payment(" + r.key + ",true)", "light")
+                  : "") +
                 (r.status === "Pending"
                   ? incoming
                     ? row(
-                        btn("Accept", `decide(${i},'Accepted')`) +
-                          btn("Decline", `decide(${i},'Declined')`, "light"),
+                        btn("Accept", `decide(${r.key},'Accepted')`) +
+                          btn(
+                            "Decline",
+                            `decide(${r.key},'Declined')`,
+                            "light",
+                          ),
                       )
-                    : btn("Cancel request", `decide(${i},'Cancelled')`, "light")
+                    : btn(
+                        "Cancel request",
+                        `decide(${r.key},'Cancelled')`,
+                        "light",
+                      )
                   : "") +
                 link("Message", "Chat", other, "plain"),
             );
@@ -710,7 +628,7 @@
     if (page === "Chat") {
       title = esc(a[0]);
       s =
-        "<small>Local conversation · This device only</small>" +
+        "<small>Private conversation</small>" +
         thread(idx)
           .map(
             ([from, to, msg]) =>
@@ -738,25 +656,12 @@
         "<p>" +
         esc(me[2]) +
         "</p>" +
-        ["Activity", "Saved", "Hosting", "Switch profile", "Settings"]
+        ["Activity", "Saved", "Hosting", "Settings"]
           .map((t) => link(row(t + "<b>›</b>"), t, 0, "card"))
           .join("");
     }
-    if (page === "Switch profile")
-      s =
-        "<p>Profiles share this device. Anyone using it can open them.</p>" +
-        people
-          .map((p, i) =>
-            btn(
-              row(pic(p[3], "avatar") + esc(p[0]) + (i === id ? " ✓" : "")),
-              `db.id=${i};root()`,
-              "card",
-            ),
-          )
-          .join("") +
-        link("Add profile", "New profile");
-    if (page === "Edit" || page === "New profile") {
-      let p = page === "Edit" ? me : [];
+    if (page === "Edit") {
+      let p = me;
       s = form(
         field("Name", "name", p[0]) +
           field("City", "city", p[1]) +
@@ -766,7 +671,7 @@
     if (page === "Hosting")
       s =
         pic(me[7] || "room") +
-        "<h2>List your space</h2><p>Available to other profiles on this device.</p>" +
+        "<h2>List your space</h2><p>Visible to all members. Prices are per booking in INR.</p>" +
         form(
           field("City", "city", me[1]) +
             "<label>Listing type<select name=type>" +
@@ -781,6 +686,13 @@
               )
               .join("") +
             "</select></label>" +
+            field(
+              "Price per booking (₹, 0 for free)",
+              "price",
+              me[8],
+              "number",
+              "min=0 max=100000",
+            ) +
             field("Guests", "cap", me[5] || 2, "number", "min=1 max=20") +
             field(
               "Room details or collaboration offer",
@@ -804,10 +716,8 @@
     if (page === "Settings")
       s =
         box(
-          "<h3>Roamly · Offline edition</h3><p>Listings, messages and requests stay on this device. Clearing app data removes your changes. No external bookings, payments or identity checks are performed.</p>",
-        ) +
-        link("Replay introduction", "Welcome") +
-        link("Switch profile", "Switch profile");
+          "<h3>Roamly</h3><p>Your profile and listing are visible to members. Messages and bookings are shared with the other participant. Payments go to the platform merchant.</p>",
+        ) + btn("Sign out", "logout()");
     app.innerHTML =
       "<main>" +
       (page === "Home"
@@ -832,7 +742,9 @@
       "</nav>";
     if (document.querySelector("#results")) results();
     if (page === "Request" && draft)
-      for (let k in draft) document.forms[0].elements[k].value = draft[k];
+      for (let k in draft)
+        if (document.forms[0].elements[k])
+          document.forms[0].elements[k].value = draft[k];
     if (page === "Chat") scrollTo(0, document.body.scrollHeight);
   }
   function thread(i) {
@@ -848,15 +760,14 @@
       )
       .join("");
   }
-  function decide(i, status) {
-    db.requests[i].status = status;
-    save();
-    render();
+  function decide(key, status) {
+    change("decide", {}, 0, render, { key, status });
   }
   function sendRequest() {
-    db.requests.push({ from: db.id, to: idx, data: draft, status: "Pending" });
-    draft = null;
-    root("Activity");
+    change("request", draft, idx, () => {
+      draft = null;
+      root("Activity");
+    });
   }
   function submitData(e) {
     e.preventDefault();
@@ -871,40 +782,188 @@
           return alert("Check-out must be after check-in.");
         if (d.time && new Date(d.date + "T" + d.time) <= new Date())
           return alert("Select a future time.");
-        draft = d;
+        draft = { ...d, price: people[idx][8] };
         go("Confirm", idx);
         return;
-      case "Chat":
-        db.messages.push([id, idx, d.msg]);
-        save();
-        render();
+      default:
+        change(page, d, idx, page === "Chat" ? render : backPage);
+    }
+  }
+  const preset = "ROAMLY_ENDPOINT";
+  let endpoint = preset.startsWith("https://")
+      ? preset
+      : localStorage.endpoint || "",
+    token = localStorage.session || "";
+  function auth(reg = false) {
+    stack = [];
+    app.innerHTML =
+      "<main>" +
+      logo +
+      '<h1 style="margin-top:40px">' +
+      (reg ? "Join Roamly" : "Welcome back") +
+      "</h1><p>Meet hosts and discover local experiences.</p>" +
+      pic("meet") +
+      '<form onsubmit="sign(event,' +
+      reg +
+      ')">' +
+      (preset.startsWith("https://")
+        ? ""
+        : field(
+            "Trusted Roamly server URL",
+            "server",
+            endpoint,
+            "url",
+            'placeholder="https://your-server"',
+          )) +
+      (reg ? field("Name", "name") + field("City", "city") : "") +
+      field("Username", "login") +
+      field("Password", "password", "", "password", "minlength=10") +
+      "<button>" +
+      (reg ? "Create account" : "Sign in") +
+      " →</button></form>" +
+      btn(
+        reg ? "Already a member? Sign in" : "Create account",
+        "auth(" + !reg + ")",
+        "light",
+      ) +
+      "</main>";
+  }
+  async function api(action, props = {}) {
+    const res = await fetch(endpoint + "/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: token },
+      body: JSON.stringify({ action, ...props }),
+      cache: "no-store",
+    });
+    const data = await res.json();
+    if (data.error) {
+      if (data.error === "Sign in again") clearSession();
+      throw Error(data.error);
+    }
+    return data;
+  }
+  function apply(data) {
+    db = data;
+    people = db.people;
+  }
+  function clearSession() {
+    localStorage.removeItem("session");
+    token = "";
+    db = {};
+    people = [];
+    draft = null;
+    auth();
+  }
+  async function logout() {
+    try {
+      await api("logout");
+    } catch (e) {
+      alert(e.message);
+    }
+    clearSession();
+  }
+  async function sign(e, reg) {
+    e.preventDefault();
+    if (busy) return;
+    serial++;
+    busy = true;
+    try {
+      let d = Object.fromEntries(new FormData(e.target));
+      if (d.server) {
+        let url = new URL(d.server);
+        if (url.protocol !== "https:" || url.username || url.password)
+          throw Error("Use a trusted HTTPS address");
+        endpoint = url.origin;
+        delete d.server;
+      }
+      let data = await api(reg ? "register" : "login", { d });
+      localStorage.endpoint = endpoint;
+      token = localStorage.session = data.token;
+      apply(await api("state"));
+      root(reg ? "Welcome" : "Home");
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      busy = false;
+    }
+  }
+  async function change(action, d, to, done, extra = {}) {
+    if (busy) return;
+    serial++;
+    busy = true;
+    try {
+      let data = await api(action, { d, to, ...extra });
+      if (data.url) {
+        let u = new URL(data.url);
+        if (
+          u.protocol === "https:" &&
+          ["rzp.io", "rzp.io.in", "razorpay.com"].includes(u.hostname)
+        )
+          location.href = u.href;
+        else throw Error("Unexpected checkout address");
         return;
-      case "Review":
-        db.reviews.push({ ...d, from: id, to: idx });
-        break;
-      case "Edit":
-        m.splice(0, 3, d.name, d.city, d.bio);
-        break;
-      case "Hosting":
-        m.splice(
-          1,
-          7,
-          d.city,
-          d.bio,
-          m[3],
-          d.type,
-          +d.cap,
-          m[6] || null,
-          d.cover,
-        );
-        break;
-      case "New profile":
-        db.id = people.push([d.name, d.city, d.bio, "lake"]) - 1;
+      }
+      apply(data);
+      done();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      busy = false;
+    }
+  }
+  function payment(key, verify) {
+    change(verify ? "verify" : "pay", {}, 0, render, { key });
+  }
+  let serial = 0;
+  async function sync(first = false) {
+    if (!token || busy || (document.hidden && !first)) return;
+    const seq = ++serial,
+      session = token;
+    try {
+      const data = await api("state");
+      if (seq !== serial || session !== token || busy) return;
+      document.getElementById("notice")?.remove();
+      if (first) {
+        apply(data);
         root();
         return;
+      }
+      if (JSON.stringify(data) === JSON.stringify(db)) return;
+      if (
+        [
+          "Chat",
+          "Messages",
+          "Activity",
+          "Home",
+          "Explore",
+          "Dining",
+          "Hosts",
+          "Saved",
+        ].includes(page)
+      ) {
+        let input = document.querySelector("[name=msg]"),
+          v = input?.value,
+          focus = input && document.activeElement === input;
+        apply(data);
+        render();
+        if (input) {
+          input = document.querySelector("[name=msg]");
+          input.value = v;
+          if (focus) input.focus();
+        }
+      }
+    } catch (e) {
+      if (first) auth();
+      if (token && !document.getElementById("notice"))
+        document.body.insertAdjacentHTML(
+          "afterbegin",
+          "<div id=notice class=card>Connection lost · Retrying…</div>",
+        );
     }
-    save();
-    backPage();
   }
-  render();
+  if (token) {
+    app.textContent = "Connecting to Roamly…";
+    sync(true);
+  } else auth();
+  setInterval(() => sync(!db.people), 2500);
 </script>

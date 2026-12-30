@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: roamly-api
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: roamly-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: RZP_ID
+        sync: false
+      - key: RZP_SECRET
+        sync: false

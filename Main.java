@@ -12,7 +12,24 @@ public class Main extends android.app.Activity {
   web.getSettings().setAllowContentAccess(false);
   web.setWebChromeClient(new WebChromeClient());
   web.setWebViewClient(new WebViewClient(){
-   public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
+   @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest r) {
+    android.net.Uri u=r.getUrl();
+    if(!"appassets.androidplatform.net".equals(u.getHost())) return null;
+    String file=u.getLastPathSegment();
+    if(file!=null && file.matches("[a-zA-Z]+[.](jpg|html)")){
+     try {
+      boolean html=file.endsWith(".html");
+      return new WebResourceResponse(html?"text/html":"image/jpeg",html?"UTF-8":null,getAssets().open(file));
+     }catch(java.io.IOException ignored){}
+    }
+    return new WebResourceResponse("text/plain","UTF-8",null);
+   }
+   public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
+    android.net.Uri u=r.getUrl();
+    if(r.isForMainFrame()&&"https".equals(u.getScheme())&&java.util.Arrays.asList("rzp.io","rzp.io.in","razorpay.com").contains(u.getHost()))
+     startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,u));
+    return true;
+   }
   });
   android.widget.FrameLayout frame=new android.widget.FrameLayout(this); frame.addView(web);
   if(android.os.Build.VERSION.SDK_INT>=35){
@@ -24,7 +41,7 @@ public class Main extends android.app.Activity {
    });
   }
   setContentView(frame);
-  web.loadUrl("file:///android_asset/index.html");
+  web.loadUrl("https://appassets.androidplatform.net/index.html");
  }
  @Override public void onBackPressed(){
   web.evaluateJavascript("window.backPage && backPage()",new ValueCallback<String>(){

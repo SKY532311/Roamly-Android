@@ -1,1 +1,5 @@
 build/
+*.db*
+.env*
+*.p12
+*.jks
