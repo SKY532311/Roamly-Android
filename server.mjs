@@ -81,6 +81,9 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
         null,
         null,
         0,
+        null,
+        null,
+        d.owner === true ? "owner" : "member",
       ];
       let result = sql(
         "INSERT OR IGNORE INTO users(login,salt,hash,profile) VALUES(?,?,?,?)",
@@ -89,7 +92,9 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
       u = { id: result.lastInsertRowid };
     } else
       check(
-        u && timingSafeEqual(hash, u.hash),
+        u &&
+          timingSafeEqual(hash, u.hash) &&
+          (JSON.parse(u.profile)[11] === "owner") === (d.owner === true),
         "Incorrect username or password",
       );
     let t = secret();
@@ -113,7 +118,9 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
     .all()
     .map((r) => JSON.parse(r.profile));
   id--;
+  const owner = people[id][11] === "owner";
   const admin =
+    !owner &&
     String(id + 1) === env.ADMIN_USER_ID &&
     sql("select login from users where id=?").get(id + 1).login ===
       env.ADMIN_LOGIN;
@@ -129,7 +136,94 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
     p = people[to];
   if (["Chat", "Review", "star", "request"].includes(action))
     check(Number.isInteger(to) && to >= 0 && p && to !== id);
+  function pin() {
+    check(d.publish === "yes", "Confirm public location");
+    const lat = Number(str("lat", 24)),
+      lng = Number(str("lng", 24));
+    check(
+      Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        Math.abs(lat) <= 90 &&
+        Math.abs(lng) <= 180 &&
+        (lat !== 0 || lng !== 0),
+      "Choose a valid location",
+    );
+    return { address: str("address"), lat, lng };
+  }
+  if (owner)
+    check(
+      [
+        "state",
+        "submitRestaurant",
+        "publishRestaurant",
+        "unpublish",
+        "subscribe",
+        "checkPlan",
+      ].includes(action),
+      "Restaurant publishing only",
+    );
+  if (action === "Chat")
+    check(p[11] !== "owner", "This owner does not receive messages");
   switch (action) {
+    case "submitRestaurant": {
+      check(owner && approval(id) !== "Pending");
+      const followers = Number(str("followers")),
+        cap = Number(str("cap"));
+      check(
+        Number.isSafeInteger(followers) &&
+          followers >= 0 &&
+          Number.isInteger(cap) &&
+          cap >= 1 &&
+          cap <= 100,
+      );
+      check(["house", "cafe", "urban", "dine"].includes(d.cover));
+      m[12] = pin();
+      m[13] = {
+        restaurant: str("restaurant", 80),
+        cuisine: str("cuisine"),
+        sponsorship: str("sponsorship"),
+        deliverables: str("deliverables"),
+        exclusions: str("exclusions"),
+        followers,
+      };
+      m[2] = str("bio");
+      m[3] = m[7] = d.cover;
+      m[4] = null;
+      m[5] = cap;
+      m[9] = str("city", 60);
+      m[10] = str("area", 60);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        sql("UPDATE users SET profile=? WHERE id=?").run(
+          JSON.stringify(m),
+          id + 1,
+        );
+        sql("INSERT OR REPLACE INTO approvals VALUES(?, 'Pending')").run(id);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      break;
+    }
+    case "unpublish":
+      m[4] = null;
+      sql("UPDATE users SET profile=? WHERE id=?").run(
+        JSON.stringify(m),
+        id + 1,
+      );
+      break;
+    case "publishRestaurant":
+      check(
+        owner && m[12] && m[13] && active(id, "Restaurant"),
+        "Approval and active restaurant subscription required",
+      );
+      m[4] = "Restaurant";
+      sql("UPDATE users SET profile=? WHERE id=?").run(
+        JSON.stringify(m),
+        id + 1,
+      );
+      break;
     case "state":
       break;
     case "apply":
@@ -152,7 +246,7 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
     case "checkPlan": {
       const kind = d.kind;
       check(
-        ["Property", "Restaurant"].includes(kind) &&
+        kind === (owner ? "Restaurant" : "Property") &&
           approval(id) === "Approved",
         "Profile approval required",
       );
@@ -216,6 +310,8 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
       m.splice(0, 3, str("name", 60), str("city", 60), str("bio"));
       break;
     case "Hosting":
+      check(d.type === "Host");
+      m[12] = pin();
       check(
         active(id, kindOf(d.type)),
         "An approved profile and matching active subscription are required",
@@ -295,6 +391,12 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
         finish = data.end = date("end");
         check(finish > start);
       } else {
+        check(
+          Number.isSafeInteger(+d.followers) &&
+            +d.followers >= (p[13]?.followers || 0),
+          "Minimum follower count not met",
+        );
+        data.followers = +d.followers;
         let time = str("time");
         check(/^([01]\d|2[0-3]):[0-5]\d$/.test(time));
         start += "T" + time;
@@ -314,13 +416,15 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
         b?.status === "Pending" &&
           (status === "Cancelled"
             ? b.sender === id
-            : b.target === id && ["Accepted", "Declined"].includes(status)),
+            : (b.target === id ||
+                (admin && people[b.target][11] === "owner")) &&
+              ["Accepted", "Declined"].includes(status)),
       );
       if (status === "Accepted") {
         check(
           !sql(
             "SELECT id FROM bookings WHERE target=? AND status IN ('Accepted','Paid','Awaiting payment') AND start<? AND finish>?",
-          ).get(id, b.finish, b.start),
+          ).get(b.target, b.finish, b.start),
           "Already booked for those dates",
         );
         if (b.amount) status = "Awaiting payment";
@@ -368,7 +472,27 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
   }
   if (["Hosting", "Edit"].includes(action))
     sql("UPDATE users SET profile=? WHERE id=?").run(JSON.stringify(m), id + 1);
+  if (owner)
+    return {
+      owner: true,
+      id,
+      people: {
+        [id]: JSON.parse(
+          sql("SELECT profile FROM users WHERE id=?").get(id + 1).profile,
+        ),
+      },
+      approval: approval(id),
+      plans: { Restaurant: plan(id, "Restaurant")?.expires || 0 },
+    };
   return {
+    collaborations: admin
+      ? sql(
+          "SELECT id AS key,sender,target,data FROM bookings WHERE status='Pending'",
+        )
+          .all()
+          .filter((r) => people[r.target][11] === "owner")
+          .map((r) => ({ ...r, data: JSON.parse(r.data) }))
+      : [],
     id,
     approval: approval(id),
     admin,
@@ -383,6 +507,29 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
     people: people.map((profile, i) => {
       if (profile[4] && !active(i, kindOf(profile[4])) && i !== id)
         profile[4] = null;
+      if (i !== id && profile[11] === "owner" && !admin) {
+        if (!profile[4])
+          return [
+            "Restaurant",
+            "",
+            "",
+            "house",
+            null,
+            1,
+            null,
+            null,
+            0,
+            null,
+            null,
+            "owner",
+          ];
+        profile[0] = profile[13].restaurant;
+        profile[1] = profile[9];
+      }
+      if (!profile[4] && !admin && i !== id) {
+        profile[12] = null;
+        profile[13] = null;
+      }
       return profile;
     }),
     stars: Object.fromEntries(

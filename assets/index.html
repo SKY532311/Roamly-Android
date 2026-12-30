@@ -425,7 +425,160 @@
     document.querySelector("#results").innerHTML =
       s || "<p>No matches. Try a different search or save a place.</p>";
   }
+  function pinFields(m) {
+    let v = m[12] || {};
+    return (
+      "<h3>Public listing location</h3>" +
+      field("Street address", "address", v.address) +
+      '<div class=row><button type=button class=light onclick="location.href=\'roamly://pin\'">Use GPS</button><button type=button class=light onclick="searchPin(this.form)">Find address</button></div><p id=pinStatus>Check the pin before publishing. Correct the coordinates if needed.</p>' +
+      row(
+        field("Latitude", "lat", v.lat, "number", "step=any min=-90 max=90") +
+          field(
+            "Longitude",
+            "lng",
+            v.lng,
+            "number",
+            "step=any min=-180 max=180",
+          ),
+      ) +
+      '<button type=button class=light onclick="previewPin(this.form)">Preview on map ↗</button><p><label><input style="width:auto" type=checkbox required name=publish value=yes> Show this address and exact pin to everyone viewing the listing.</label></p>'
+    );
+  }
+  function searchPin(f) {
+    const q = [
+      f.elements.address.value,
+      f.elements.area.value,
+      f.elements.city.value,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    if (!f.elements.address.value.trim())
+      return alert("Enter the street address first");
+    location.href = "roamly://search?q=" + encodeURIComponent(q);
+  }
+  function receivePin(lat, lng, address, city) {
+    const f = document.querySelector("[name=lat]")?.form;
+    if (!f) return;
+    if (lat === null)
+      return alert(
+        "Location unavailable. Try another address or enter the coordinates.",
+      );
+    f.elements.lat.value = lat;
+    f.elements.lng.value = lng;
+    if (address) f.elements.address.value = address;
+    if (city) f.elements.city.value = city;
+    f.elements.publish.checked = false;
+    document.getElementById("pinStatus").textContent =
+      "Pin selected. Check the map and confirm below.";
+  }
+  function previewPin(f) {
+    if (f.elements.lat.reportValidity() && f.elements.lng.reportValidity())
+      location.href = mapUrl(+f.elements.lat.value, +f.elements.lng.value);
+  }
+  function mapUrl(x, y) {
+    return "https://www.google.com/maps/search/?api=1&query=" + x + "," + y;
+  }
+  function pinView(p) {
+    let v = p[12];
+    return v
+      ? box(
+          "<strong>Location</strong><p>" +
+            esc(v.address) +
+            '</p><a href="' +
+            mapUrl(v.lat, v.lng) +
+            '">Open pin in Maps ↗</a>',
+        )
+      : "";
+  }
+  function hideListing() {
+    if (
+      confirm(
+        "Remove this listing and its pin from search? Existing bookings will remain.",
+      )
+    )
+      change("unpublish", {}, 0, render);
+  }
+  function ownerView(m) {
+    let r = m[13] || {},
+      approved = db.approval === "Approved",
+      active = db.plans.Restaurant > Date.now();
+    let s =
+      row(logo + btn("Sign out", "logout()", "plain")) +
+      "<h1>Restaurant owner</h1><p>" +
+      esc(m[0]) +
+      " · " +
+      db.approval +
+      "</p>" +
+      pic(m[7] || "dine");
+    if (m[13])
+      s += box("<h2>" + esc(r.restaurant) + "</h2>" + summary(r) + pinView(m));
+    if (approved) {
+      s += active
+        ? box(
+            "Plan active until " +
+              new Date(db.plans.Restaurant).toLocaleString() +
+              (m[4]
+                ? "<p><b>Published ✓</b></p>" +
+                  btn("Unpublish", "hideListing()", "light")
+                : btn(
+                    "Publish restaurant",
+                    "change('publishRestaurant',{},0,render)",
+                  )),
+          )
+        : box(
+            "<strong>₹299 · 30 days</strong><p>Manual renewal. Check your payment here after checkout.</p>" +
+              btn("Subscribe", "purchase('Restaurant',false)") +
+              btn("Check payment", "purchase('Restaurant',true)", "light"),
+          );
+    }
+    s += btn("Refresh status", "change('state',{},0,render)", "light");
+    if (db.approval !== "Pending") {
+      s +=
+        "<h3>" +
+        (approved ? "Edit and resubmit" : "Restaurant details") +
+        "</h3><p>" +
+        (approved
+          ? "Resubmitting hides the current listing until approval and republication."
+          : "Admin approval comes first. A ₹299 subscription is required to publish for 30 days.") +
+        "</p>" +
+        "<form onsubmit=\"event.preventDefault();change('submitRestaurant',Object.fromEntries(new FormData(this)),0,render)\">" +
+        field("Restaurant name", "restaurant", r.restaurant) +
+        field("City", "city", m[9] || m[1]) +
+        field("Neighbourhood", "area", m[10]) +
+        pinFields(m) +
+        field("About the restaurant", "bio", m[13] ? m[2] : "") +
+        field("Cuisine", "cuisine", r.cuisine) +
+        field("Sponsorship offered", "sponsorship", r.sponsorship) +
+        field("Required content & tags", "deliverables", r.deliverables) +
+        field("Exclusions and restrictions", "exclusions", r.exclusions) +
+        field(
+          "Minimum followers",
+          "followers",
+          r.followers ?? 0,
+          "number",
+          "min=0",
+        ) +
+        field("Guests per visit", "cap", m[5], "number", "min=1 max=100") +
+        "<label>Cover<select name=cover>" +
+        ["house", "cafe", "urban", "dine"]
+          .map(
+            (t) =>
+              "<option " +
+              (m[7] === t ? "selected" : "") +
+              ">" +
+              t +
+              "</option>",
+          )
+          .join("") +
+        "</select></label><button>Submit for approval →</button></form>";
+    } else s += box("Your restaurant is awaiting admin review.");
+    app.innerHTML = "<main>" + s + "</main>";
+  }
   function render() {
+    if (db.owner) {
+      scrollTo(0, 0);
+      return ownerView(people[db.id]);
+    }
     scrollTo(0, 0);
     let id = db.id,
       me = people[id],
@@ -568,8 +721,10 @@
         " · ₹" +
         a[8] +
         " per booking</span>" +
+        pinView(a) +
+        (a[13] ? box(summary(a[13])) : "") +
         row(
-          link("Message", "Chat", idx, "light") +
+          (host ? link("Message", "Chat", idx, "light") : "") +
             link(
               host ? "Request stay" : "Apply for collaboration",
               "Request",
@@ -607,6 +762,13 @@
           (host
             ? ""
             : field("Creator handle", "handle") +
+              field(
+                "Followers",
+                "followers",
+                "",
+                "number",
+                "min=" + (a[13]?.followers || 0),
+              ) +
               field("Content plan", "plan")) +
             field(
               host ? "Check-in" : "Visit date",
@@ -666,7 +828,9 @@
                         "light",
                       )
                   : "") +
-                link("Message", "Chat", other, "plain"),
+                (people[other][11] === "owner"
+                  ? ""
+                  : link("Message", "Chat", other, "plain")),
             );
           })
           .reverse()
@@ -675,7 +839,7 @@
     if (page === "Messages")
       s = people
         .map((p, i) => {
-          if (i === id) return "";
+          if (i === id || p[11] === "owner") return "";
           let last = thread(i).slice(-1)[0];
           return link(
             row(
@@ -755,6 +919,9 @@
                 esc(people[uid][1]) +
                 "<p>" +
                 esc(people[uid][2]) +
+                (people[uid][13]
+                  ? box(summary(people[uid][13]) + pinView(people[uid]))
+                  : "") +
                 "</p>" +
                 row(
                   btn("Approve", `moderate(${uid},'Approved')`) +
@@ -763,6 +930,22 @@
             ),
           )
           .join("") || box("No pending requests.");
+      s +=
+        "<h3>Collaboration applications</h3>" +
+        db.collaborations
+          .map((r) =>
+            box(
+              esc(people[r.target][13]?.restaurant) +
+                " · " +
+                esc(people[r.sender][0]) +
+                summary(r.data) +
+                row(
+                  btn("Accept", `decide(${r.key},'Accepted')`) +
+                    btn("Decline", `decide(${r.key},'Declined')`, "light"),
+                ),
+            ),
+          )
+          .join("");
     }
     if (page === "Hosting") {
       s = box(
@@ -778,9 +961,10 @@
             : btn("Request admin approval", "change('apply',{},0,render)")) +
           btn("Refresh status", "change('state',{},0,render)", "plain"),
       );
+      if (me[4]) s += btn("Unpublish", "hideListing()", "light");
       s +=
-        "<h3>Listing subscriptions</h3><p>30 days · Manual renewal · One listing per account. Changing category replaces your listing.</p>";
-      s += ["Property", "Restaurant"]
+        "<h3>Listing subscriptions</h3><p>30 days · Manual renewal · One property per account.</p>";
+      s += ["Property"]
         .map((kind, i) =>
           box(
             "<strong>" +
@@ -809,11 +993,12 @@
           "<h2>List your space</h2><p>Visible to all members. Prices are per booking in INR.</p>" +
           form(
             field("Property city", "city", me[9] || me[1]) +
+              pinFields(me) +
               '<label>Area or neighbourhood (optional)<input name=area maxlength=60 value="' +
               esc(me[10] || "") +
               '"></label>' +
               "<label>Listing type<select name=type>" +
-              ["Host", "Restaurant", "Café"]
+              ["Host"]
                 .filter(
                   (t) =>
                     db.plans[t === "Host" ? "Property" : "Restaurant"] >
@@ -938,15 +1123,23 @@
       ? preset
       : localStorage.endpoint || "",
     token = localStorage.session || "";
-  function auth(reg = false) {
+  let ownerLogin = false;
+  function auth(reg = false, owner = false) {
+    ownerLogin = owner;
     stack = [];
     app.innerHTML =
       "<main>" +
       logo +
       '<h1 style="margin-top:40px">' +
-      (reg ? "Join Roamly" : "Welcome back") +
+      (owner
+        ? reg
+          ? "Register your restaurant"
+          : "Owner login"
+        : reg
+          ? "Join Roamly"
+          : "Welcome back") +
       "</h1><p>Meet hosts and discover local experiences.</p>" +
-      pic("meet") +
+      pic(owner ? "dine" : "meet") +
       '<form onsubmit="sign(event,' +
       reg +
       ')">' +
@@ -973,9 +1166,19 @@
       " →</button></form>" +
       btn(
         reg ? "Already a member? Log in" : "Sign up",
-        "auth(" + !reg + ")",
+        "auth(" + !reg + "," + owner + ")",
         "light",
       ) +
+      (owner
+        ? btn("Customer login", "auth()", "plain")
+        : '<div style="text-align:center">' +
+          btn(
+            "<small>Sign up as a restaurant owner</small>",
+            "auth(true,true)",
+            "plain",
+          ) +
+          btn("<small>Owner login</small>", "auth(false,true)", "plain") +
+          "</div>") +
       "</main>";
   }
   async function api(action, props = {}) {
@@ -1020,6 +1223,7 @@
     busy = true;
     try {
       let d = Object.fromEntries(new FormData(e.target));
+      d.owner = ownerLogin;
       if (d.server) {
         let url = new URL(d.server);
         if (url.protocol !== "https:" || url.username || url.password)
@@ -1095,6 +1299,7 @@
           "Chat",
           "Messages",
           "Activity",
+          "Approvals",
           "Home",
           "Explore",
           "Dining",
