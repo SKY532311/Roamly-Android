@@ -1,0 +1,910 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><title>Roamly</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: auto;
+    max-width: 520px;
+    font:
+      15px/1.45 Arial,
+      sans-serif;
+    color: #111b2b;
+    background:
+      linear-gradient(150deg, #edf5ff, transparent 32%),
+      linear-gradient(205deg, #fff1e6, white 48%) fixed;
+    min-height: 100vh;
+    overflow-wrap: anywhere;
+  }
+  main {
+    padding: 21px 18px 100px;
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 8px 0;
+  }
+  h1 {
+    font-size: 33px;
+    letter-spacing: -1.4px;
+    line-height: 1.08;
+  }
+  h2 {
+    letter-spacing: -0.7px;
+  }
+  h3 {
+    margin-top: 23px;
+  }
+  p,
+  small {
+    color: #586474;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    background: white;
+    border-radius: 14px;
+    padding: 13px;
+    cursor: pointer;
+  }
+  button {
+    font-weight: bold;
+  }
+  button:active {
+    opacity: 0.65;
+  }
+  input,
+  select,
+  textarea {
+    width: 100%;
+    border: 1px solid #dbe6e6;
+    margin: 6px 0 14px;
+    font-size: 16px;
+  }
+  textarea {
+    height: 95px;
+  }
+  label {
+    font-weight: bold;
+    font-size: 14px;
+  }
+  img {
+    object-fit: cover;
+    border-radius: 15px;
+    width: 100%;
+  }
+  .row,
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: space-between;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .primary,
+  form button {
+    background: #00765c;
+    color: white;
+    border-radius: 32px;
+    width: 100%;
+    margin: 10px 0;
+  }
+  .light,
+  b {
+    color: #00765c;
+  }
+  .light {
+    background: #e1f7ef;
+  }
+  .card,
+  .feature {
+    display: block;
+    text-align: left;
+    background: white;
+    width: 100%;
+    padding: 14px;
+    border-radius: 19px;
+    margin: 11px 0;
+    box-shadow: 0 3px 18px #1834560d;
+    border: 1px solid #ffffffa6;
+  }
+  .feature {
+    background:
+      linear-gradient(90deg, var(--c) 49%, transparent 83%),
+      var(--p) right center/48% 100% no-repeat;
+    position: relative;
+    padding: 16px;
+    font-size: 17px;
+    line-height: 1.15;
+  }
+  .feature small {
+    display: block;
+    width: 52%;
+    font-weight: 400;
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  .feature i {
+    position: absolute;
+    right: 30%;
+    bottom: 10px;
+    background: white;
+    padding: 6px 9px;
+    border-radius: 50%;
+  }
+  .avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+  }
+  .thumb {
+    width: 28%;
+    height: 106px;
+  }
+  .city {
+    padding: 80px 0 9px;
+    flex: 1;
+    color: white;
+    font-size: 13px;
+    background-size: cover;
+    background-position: center;
+  }
+  .plain {
+    background: none;
+    padding: 7px;
+  }
+  .heart {
+    font-size: 24px;
+    color: #cb3852;
+    padding: 5px;
+  }
+  nav {
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+    max-width: 520px;
+    padding: 8px 14px 13px;
+    background: white;
+    box-shadow: 0 -4px 24px #2036560e;
+    border-radius: 22px 22px 0 0;
+  }
+  nav button {
+    font-size: 12px;
+    color: #626b78;
+    padding: 6px;
+  }
+  svg {
+    vertical-align: middle;
+    width: 23px;
+    height: 23px;
+  }
+  nav svg {
+    display: block;
+    margin: 0 auto 4px;
+  }
+  .hero {
+    height: 235px;
+    margin: 0 0 10px;
+  }
+  .bubble {
+    background: #e3f6ef;
+    padding: 12px;
+    border-radius: 15px;
+    width: 83%;
+    margin: 9px 0 9px auto;
+  }
+  .intro {
+    min-height: 100vh;
+    background:
+      linear-gradient(#0a3656 0%, #104568d9 29%, transparent 60%, #071f31bb),
+      url(lake.jpg) 37% bottom/auto 75% no-repeat,
+      #144668;
+    color: white;
+    padding: 34px 24px;
+    display: flex;
+    flex-direction: column;
+  }
+  .intro h1 {
+    margin-top: 10vh;
+    font-size: 53px;
+  }
+  .intro button {
+    color: #122738;
+    border-radius: 32px;
+    padding: 17px;
+  }
+  .intro p {
+    color: white;
+    max-width: 245px;
+    font-size: 17px;
+  }
+  .tag {
+    background: #e5f6ee;
+    color: #08694f;
+    border-radius: 9px;
+    padding: 5px 9px;
+    font-size: 12px;
+    display: inline-block;
+    margin: 3px 2px;
+  }
+  strong {
+    font-size: 17px;
+  }
+  hr {
+    border: 0;
+    border-top: 1px solid #eef1f2;
+  }
+  em {
+    color: #ed9822;
+    font-style: normal;
+  }
+</style>
+<div id="app"></div>
+<script>
+  const initial = [
+    ["Vikas Sharma", "Delhi", "Travel enthusiast and food lover.", "rahul"],
+    [
+      "Rahul Sharma",
+      "Delhi",
+      "Private room · Wi-Fi · Kitchen",
+      "rahul",
+      "Host",
+      2,
+      4.8,
+      "room",
+    ],
+    [
+      "Priya Mehta",
+      "Jaipur",
+      "Shared room near the old city",
+      "priya",
+      "Host",
+      3,
+      4.9,
+      "home",
+    ],
+    [
+      "Amit Verma",
+      "Goa",
+      "Entire cabin · Beach access",
+      "amit",
+      "Host",
+      2,
+      4.7,
+      "cabin",
+    ],
+    [
+      "Neha Kapoor",
+      "Mumbai",
+      "Private room · AC · Wi-Fi",
+      "priya",
+      "Host",
+      1,
+      4.6,
+      "room",
+    ],
+    [
+      "The Food House",
+      "Delhi",
+      "Multi-cuisine • Meal for two in exchange for a short reel and two stories.",
+      "house",
+      "Restaurant",
+      2,
+      4.7,
+    ],
+    [
+      "Café Bloom",
+      "Delhi",
+      "Coffee and brunch for a photo story.",
+      "cafe",
+      "Café",
+      2,
+      4.5,
+    ],
+    [
+      "Spice Villa",
+      "Jaipur",
+      "Indian tasting menu for a food review.",
+      "spice",
+      "Restaurant",
+      4,
+      4.6,
+    ],
+    [
+      "The Urban Table",
+      "Mumbai",
+      "Rooftop dinner for a sunset reel.",
+      "urban",
+      "Restaurant",
+      4,
+      4.8,
+    ],
+  ];
+  let db = JSON.parse(localStorage.roamly || "null") || {
+    people: initial,
+    id: 0,
+    stars: {},
+    requests: [],
+    messages: [
+      [1, 0, "Welcome! What dates are you planning?"],
+      [5, 0, "We would love to collaborate with you."],
+    ],
+    reviews: [],
+  };
+  const people = db.people,
+    app = document.querySelector("#app"),
+    esc = (v) =>
+      String(v ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+  let stack = [],
+    page = db.started ? "Home" : "Welcome",
+    idx = 0,
+    query = "",
+    filter = "All",
+    draft;
+  function save() {
+    try {
+      localStorage.roamly = JSON.stringify(db);
+    } catch (e) {
+      alert("Storage full. Changes may be lost.");
+    }
+  }
+  function go(p, i = 0, q = "") {
+    if (p === "Request") draft = null;
+    stack.push([page, idx, query, filter]);
+    page = p;
+    idx = i;
+    query = q;
+    filter = "All";
+    render();
+  }
+  function backPage() {
+    if (!stack.length) return false;
+    [page, idx, query, filter] = stack.pop();
+    render();
+    return true;
+  }
+  function root(p = "Home") {
+    db.started = true;
+    save();
+    go(p);
+    stack = p === "Home" ? [] : [["Home", 0, "", "All"]];
+  }
+  const icon = (d) =>
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="' +
+    d +
+    '"/></svg>';
+  const icons = [
+    "M3 10L12 3 21 10V21H15V14H9V21H3Z",
+    "M17 17L22 22M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10",
+    "M4 4H20Q22 4 22 6V16Q22 18 20 18H9L3 22V6Z M8 11H8.1M12 11H12.1M16 11H16.1",
+    "M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7M4 21Q4 14 12 14T20 21",
+  ];
+  const logo =
+    '<strong><svg viewBox="0 0 24 24"><path fill="#10ac91" d="M0 20L9 3L13 10L16 6L24 20H19L16 14L12 20L9 13L5 20Z"/></svg> Roamly</strong>';
+  const btn = (t, a, c = "primary") =>
+      `<button class="${c}" onclick="${a}">${t}</button>`,
+    link = (t, p, i = 0, c) => btn(t, `go('${p}',${i})`, c),
+    pic = (s, c = "hero") => `<img class="${c}" src="${s}.jpg" alt="">`,
+    row = (s) => "<div class=row>" + s + "</div>",
+    box = (s) => "<section class=card>" + s + "</section>";
+  const field = (t, k, v = "", type = "text", extra = "") =>
+    `<label>${t}<input required maxlength="160" name="${k}" value="${esc(v)}" type="${type}" ${extra}></label>`;
+  const form = (s, t = "Save") =>
+    `<form onsubmit="submitData(event)">${s}<button>${t} →</button></form>`;
+  const today = () =>
+    new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 10);
+  const starred = (i) => db.stars[db.id + "-" + i];
+  function heart(i) {
+    return btn(starred(i) ? "♥" : "♡", `toggle(${i},this)`, "heart");
+  }
+  function toggle(i, b) {
+    db.stars[db.id + "-" + i] = !starred(i);
+    save();
+    b.innerHTML = starred(i) ? "♥" : "♡";
+    if (page === "Saved") render();
+  }
+  function rating(i) {
+    let rs = db.reviews.filter((r) => r.to === i),
+      n = people[i][6];
+    return rs.length || n
+      ? "<em>★</em> " +
+          (
+            rs.reduce((s, r) => s + Number(r.score), n || 0) /
+            (rs.length + Number(!!n))
+          ).toFixed(1)
+      : "New";
+  }
+  function results() {
+    let s = people
+      .map(([name, city, bio, img, type, cap], i) => {
+        if (
+          i === db.id ||
+          !type ||
+          (page === "Saved" && !starred(i)) ||
+          (page === "Hosts" && type !== "Host") ||
+          (page === "Dining" && type === "Host") ||
+          (filter !== "All" && filter !== type) ||
+          ![name, city, bio, type]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.toLowerCase().trim())
+        )
+          return "";
+        return box(
+          row(
+            pic(img, "thumb") +
+              `<div class=grow onclick="go('Details',${i})"><strong>${esc(name)}</strong><br>${rating(i)} · ${esc(city)}<br><small>${type} · Up to ${cap}</small><br><b>View details →</b></div>` +
+              heart(i),
+          ),
+        );
+      })
+      .join("");
+    document.querySelector("#results").innerHTML =
+      s || "<p>No matches. Try a different search or save a place.</p>";
+  }
+  function render() {
+    scrollTo(0, 0);
+    let id = db.id,
+      me = people[id],
+      a = people[idx],
+      host = a[4] === "Host",
+      s = "",
+      title = page;
+    if (page === "Welcome") {
+      app.innerHTML = `<div class=intro>${row(logo + btn("Skip", "root()", "plain"))}<h1>Travel<br>Beyond<br>Hotels</h1><p>Stay with locals, find unique experiences and connect with amazing people.</p><div class=grow></div>${link("Get Started　 →", "Find a Host", 0, "")}</div>`;
+      return;
+    }
+    if (page === "Find a Host" || page === "Collaborations") {
+      let first = page === "Find a Host";
+      s =
+        "<h1>" +
+        (first ? "Find a <b>Host</b>" : "Restaurant <b>Collaborations</b>") +
+        "</h1><p>" +
+        (first
+          ? "Experience a city through local eyes."
+          : "Meet local businesses looking for creators.") +
+        "</p>" +
+        pic(first ? "meet" : "dine") +
+        box(
+          first
+            ? "Stay in real homes · Meet local people"
+            : "Share your travel story · Discover local food",
+        ) +
+        (first
+          ? link("Next →", "Collaborations")
+          : btn("Start exploring →", "root()"));
+      title = "";
+    }
+    if (page === "Home") {
+      title = "";
+      s =
+        row(
+          logo +
+            link(
+              icon("M4 17H20L18 14V10Q18 4 12 4T6 10V14ZM10 21H14"),
+              "Activity",
+              0,
+              "plain",
+            ) +
+            link(pic(me[3], "avatar"), "Profile", 0, "plain"),
+        ) +
+        "<p>Hello,</p><h1>" +
+        esc(me[0].split(" ")[0]) +
+        ' 👋</h1><p>Ready for your next adventure?</p><form onsubmit="event.preventDefault();go(\'Explore\',0,this.q.value)"><input name=q placeholder="⌕　Where are you going?"></form>';
+      s += [
+        [
+          "Find a Host",
+          "Stay with locals and experience their way of life.",
+          "Hosts",
+          "cabin",
+          "#fff3db",
+        ],
+        [
+          "Restaurant<br>Collaborations",
+          "Discover places looking for creators.",
+          "Dining",
+          "food",
+          "#ffe8e2",
+        ],
+        [
+          "Become a Host",
+          "Open your home to travellers.",
+          "Hosting",
+          "home",
+          "#e9ecff",
+        ],
+      ]
+        .map(
+          ([t, d, p, img, c]) =>
+            `<button class=feature style="--c:${c};--p:url(${img}.jpg)" onclick="go('${p}')">${t}<small>${d}</small><i>→</i></button>`,
+        )
+        .join("");
+      s +=
+        "<h3>Popular Destinations</h3>" +
+        row(
+          ["Delhi", "Goa", "Jaipur", "Mumbai"]
+            .map(
+              (c) =>
+                `<button class=city style="background-image:linear-gradient(transparent 45%,#000b),url(${c}.jpg)" onclick="go('Explore',0,'${c}')">${c}</button>`,
+            )
+            .join(""),
+        ) +
+        "<p><small>Offline demo · Switch profiles to try both sides.</small></p>";
+    }
+    if (["Hosts", "Dining", "Explore", "Saved"].includes(page)) {
+      title =
+        { Hosts: "Find a Host", Dining: "Restaurant Collaborations" }[page] ||
+        page;
+      s =
+        `<input placeholder="Search city, name or experience" value="${esc(query)}" oninput="query=this.value;results()">` +
+        row(
+          (page === "Hosts"
+            ? []
+            : [
+                "All",
+                ...(page === "Dining" ? [] : ["Host"]),
+                "Restaurant",
+                "Café",
+              ]
+          )
+            .map((f) =>
+              btn(
+                f,
+                `filter='${f}';render()`,
+                filter === f ? "light" : "plain",
+              ),
+            )
+            .join(""),
+        ) +
+        "<div id=results></div>";
+    }
+    if (page === "Details") {
+      s =
+        pic(a[7] || a[3]) +
+        row(
+          pic(a[3], "avatar") +
+            "<div class=grow><strong>" +
+            esc(a[0]) +
+            "</strong><br>" +
+            rating(idx) +
+            " · " +
+            esc(a[1]) +
+            "</div>" +
+            heart(idx),
+        ) +
+        "<h3>" +
+        (host ? "About my home" : "Collaboration offer") +
+        "</h3><p>" +
+        esc(a[2]) +
+        "</p><span class=tag>Up to " +
+        a[5] +
+        " guests</span><span class=tag>" +
+        a[4] +
+        "</span>" +
+        row(
+          link("Message", "Chat", idx, "light") +
+            link(
+              host ? "Request stay" : "Apply for collaboration",
+              "Request",
+              idx,
+            ),
+        ) +
+        "<h3>Reviews</h3>" +
+        db.reviews
+          .filter((r) => r.to === idx)
+          .map((r) =>
+            box(
+              esc(people[r.from][0]) +
+                " · ★ " +
+                r.score +
+                "<p>" +
+                esc(r.text) +
+                "</p>",
+            ),
+          )
+          .join("") +
+        link("Write a review", "Review", idx, "light");
+    }
+    if (page === "Review")
+      s = form(
+        field("Stars", "score", 5, "number", "min=1 max=5") +
+          field("Your experience", "text"),
+      );
+    if (page === "Request") {
+      title = host ? "Request stay" : "Apply for collaboration";
+      s =
+        "<h2>" +
+        esc(a[0]) +
+        "</h2>" +
+        form(
+          (host
+            ? ""
+            : field("Creator handle", "handle") +
+              field("Content plan", "plan")) +
+            field(
+              host ? "Check-in" : "Visit date",
+              "date",
+              "",
+              "date",
+              "min=" + today(),
+            ) +
+            (host
+              ? field("Check-out", "end", "", "date", "min=" + today())
+              : field("Arrival", "time", "", "time")) +
+            field("Guests", "guests", 1, "number", "min=1 max=" + a[5]) +
+            field("Message", "note"),
+          "Review request",
+        );
+    }
+    if (page === "Confirm")
+      s =
+        box("<h2>" + esc(a[0]) + "</h2>" + summary(draft)) +
+        btn("Confirm request", "sendRequest()") +
+        btn("Edit", "backPage()", "light");
+    if (page === "Activity")
+      s =
+        "<p>Stay requests & collaborations</p>" +
+        (db.requests
+          .map((r, i) => {
+            if (![r.to, r.from].includes(id)) return "";
+            let incoming = r.to === id,
+              other = incoming ? r.from : r.to;
+            return box(
+              "<b>" +
+                r.status +
+                "</b> · " +
+                (incoming ? "From " : "To ") +
+                esc(people[other][0]) +
+                summary(r.data) +
+                (r.status === "Pending"
+                  ? incoming
+                    ? row(
+                        btn("Accept", `decide(${i},'Accepted')`) +
+                          btn("Decline", `decide(${i},'Declined')`, "light"),
+                      )
+                    : btn("Cancel request", `decide(${i},'Cancelled')`, "light")
+                  : "") +
+                link("Message", "Chat", other, "plain"),
+            );
+          })
+          .reverse()
+          .join("") || box("No requests yet."));
+
+    if (page === "Messages")
+      s = people
+        .map((p, i) => {
+          if (i === id) return "";
+          let last = thread(i).slice(-1)[0];
+          return link(
+            row(
+              pic(p[3], "avatar") +
+                "<div class=grow>" +
+                esc(p[0]) +
+                "<br><small>" +
+                esc(last ? last[2].slice(0, 42) : "Start a conversation") +
+                "</small></div>›",
+            ),
+            "Chat",
+            i,
+            "card",
+          );
+        })
+        .join("");
+    if (page === "Chat") {
+      title = esc(a[0]);
+      s =
+        "<small>Local conversation · This device only</small>" +
+        thread(idx)
+          .map(
+            ([from, to, msg]) =>
+              '<div class="' +
+              (from === id ? "bubble" : "card") +
+              '">' +
+              esc(msg) +
+              "</div>",
+          )
+          .join("") +
+        form(field("Message", "msg"), "Send");
+    }
+    if (page === "Profile") {
+      s =
+        pic("sky", "hero") +
+        row(
+          pic(me[3], "avatar") +
+            "<div class=grow><strong>" +
+            esc(me[0]) +
+            "</strong><br>" +
+            esc(me[1]) +
+            "</div>" +
+            link("Edit", "Edit", 0, "light"),
+        ) +
+        "<p>" +
+        esc(me[2]) +
+        "</p>" +
+        ["Activity", "Saved", "Hosting", "Switch profile", "Settings"]
+          .map((t) => link(row(t + "<b>›</b>"), t, 0, "card"))
+          .join("");
+    }
+    if (page === "Switch profile")
+      s =
+        "<p>Profiles share this device. Anyone using it can open them.</p>" +
+        people
+          .map((p, i) =>
+            btn(
+              row(pic(p[3], "avatar") + esc(p[0]) + (i === id ? " ✓" : "")),
+              `db.id=${i};root()`,
+              "card",
+            ),
+          )
+          .join("") +
+        link("Add profile", "New profile");
+    if (page === "Edit" || page === "New profile") {
+      let p = page === "Edit" ? me : [];
+      s = form(
+        field("Name", "name", p[0]) +
+          field("City", "city", p[1]) +
+          field("About you or your listing", "bio", p[2]),
+      );
+    }
+    if (page === "Hosting")
+      s =
+        pic(me[7] || "room") +
+        "<h2>List your space</h2><p>Available to other profiles on this device.</p>" +
+        form(
+          field("City", "city", me[1]) +
+            "<label>Listing type<select name=type>" +
+            ["Host", "Restaurant", "Café"]
+              .map(
+                (t) =>
+                  "<option " +
+                  (me[4] === t ? "selected" : "") +
+                  ">" +
+                  t +
+                  "</option>",
+              )
+              .join("") +
+            "</select></label>" +
+            field("Guests", "cap", me[5] || 2, "number", "min=1 max=20") +
+            field(
+              "Room details or collaboration offer",
+              "bio",
+              me[4] ? me[2] : "",
+            ) +
+            "<label>Cover photo<select name=cover>" +
+            ["room", "home", "cabin", "house", "urban", "cafe"]
+              .map(
+                (t) =>
+                  "<option " +
+                  (me[7] === t ? "selected" : "") +
+                  ">" +
+                  t +
+                  "</option>",
+              )
+              .join("") +
+            "</select></label>",
+          "Save listing",
+        );
+    if (page === "Settings")
+      s =
+        box(
+          "<h3>Roamly · Offline edition</h3><p>Listings, messages and requests stay on this device. Clearing app data removes your changes. No external bookings, payments or identity checks are performed.</p>",
+        ) +
+        link("Replay introduction", "Welcome") +
+        link("Switch profile", "Switch profile");
+    app.innerHTML =
+      "<main>" +
+      (page === "Home"
+        ? ""
+        : row(
+            btn("←", "backPage()", "plain") +
+              "<h2 class=grow>" +
+              title +
+              "</h2>",
+          )) +
+      s +
+      "</main><nav>" +
+      ["Home", "Explore", "Messages", "Profile"]
+        .map((t, i) =>
+          btn(
+            icon(icons[i]) + t,
+            `root('${t}')`,
+            page === t ? "light" : "plain",
+          ),
+        )
+        .join("") +
+      "</nav>";
+    if (document.querySelector("#results")) results();
+    if (page === "Request" && draft)
+      for (let k in draft) document.forms[0].elements[k].value = draft[k];
+    if (page === "Chat") scrollTo(0, document.body.scrollHeight);
+  }
+  function thread(i) {
+    return db.messages.filter(
+      ([x, y]) => (x === db.id && y === i) || (x === i && y === db.id),
+    );
+  }
+  function summary(d) {
+    return Object.entries(d)
+      .map(
+        ([k, v]) =>
+          '<p style="text-transform:capitalize">' + k + " · " + esc(v) + "</p>",
+      )
+      .join("");
+  }
+  function decide(i, status) {
+    db.requests[i].status = status;
+    save();
+    render();
+  }
+  function sendRequest() {
+    db.requests.push({ from: db.id, to: idx, data: draft, status: "Pending" });
+    draft = null;
+    root("Activity");
+  }
+  function submitData(e) {
+    e.preventDefault();
+    let d = Object.fromEntries(new FormData(e.target)),
+      id = db.id,
+      m = people[id];
+    if (Object.values(d).some((v) => !v.trim()))
+      return alert("Please complete all fields.");
+    switch (page) {
+      case "Request":
+        if (d.end && d.end <= d.date)
+          return alert("Check-out must be after check-in.");
+        if (d.time && new Date(d.date + "T" + d.time) <= new Date())
+          return alert("Select a future time.");
+        draft = d;
+        go("Confirm", idx);
+        return;
+      case "Chat":
+        db.messages.push([id, idx, d.msg]);
+        save();
+        render();
+        return;
+      case "Review":
+        db.reviews.push({ ...d, from: id, to: idx });
+        break;
+      case "Edit":
+        m.splice(0, 3, d.name, d.city, d.bio);
+        break;
+      case "Hosting":
+        m.splice(
+          1,
+          7,
+          d.city,
+          d.bio,
+          m[3],
+          d.type,
+          +d.cap,
+          m[6] || null,
+          d.cover,
+        );
+        break;
+      case "New profile":
+        db.id = people.push([d.name, d.city, d.bio, "lake"]) - 1;
+        root();
+        return;
+    }
+    save();
+    backPage();
+  }
+  render();
+</script>
