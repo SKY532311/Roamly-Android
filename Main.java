@@ -60,6 +60,21 @@ public class Main extends android.app.Activity {
  }
  @Override public void onCreate(android.os.Bundle b){
   super.onCreate(b);
+  // Use the system browser session for the account-protected preview.
+  String origin="ROAMLY_ENDPOINT";
+  if(android.net.Uri.parse(origin).getHost()!=null &&
+     android.net.Uri.parse(origin).getHost().endsWith("--preview.chatgpt.site")){
+   android.content.Intent open=new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(origin+"/"));
+   android.os.Bundle options=new android.os.Bundle();
+   options.putBinder("android.support.customtabs.extra.SESSION",null);
+   open.putExtras(options);
+   open.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR",0xff006854);
+   try{startActivity(open);}catch(android.content.ActivityNotFoundException e){
+    android.widget.Toast.makeText(this,"Install a browser to open Roamly",android.widget.Toast.LENGTH_LONG).show();
+   }
+   finish();
+   return;
+  }
   web=new WebView(this);
   web.getSettings().setJavaScriptEnabled(true);
   web.getSettings().setDomStorageEnabled(true);
@@ -105,6 +120,7 @@ public class Main extends android.app.Activity {
   web.loadUrl("https://appassets.androidplatform.net/index.html");
  }
  @Override public void onBackPressed(){
+  if(web==null){finish();return;}
   web.evaluateJavascript("window.backPage && backPage()",new ValueCallback<String>(){
    public void onReceiveValue(String s){if(!"true".equals(s))finish();}
   });

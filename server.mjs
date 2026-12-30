@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
@@ -554,10 +555,33 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
 }
 createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Headers", "authorization,content-type");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "authorization,content-type,x-roamly-session",
+  );
   res.setHeader("Access-Control-Allow-Methods", "POST,OPTIONS");
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Type", "application/json");
+  const path = req.url.split("?")[0];
+  if (
+    req.method === "GET" &&
+    (path === "/" || path === "/index.html" || /^\/[a-zA-Z]+\.jpg$/.test(path))
+  ) {
+    const file = path === "/" ? "/index.html" : path;
+    try {
+      const body = readFileSync(new URL("./assets" + file, import.meta.url));
+      res.setHeader(
+        "Content-Type",
+        file.endsWith(".jpg") ? "image/jpeg" : "text/html; charset=utf-8",
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      return res.end(body);
+    } catch {
+      res.statusCode = 404;
+      return res.end("{}");
+    }
+  }
   if (req.method === "OPTIONS") return res.end();
   if (req.url === "/health") return res.end('{"ok":true}');
   try {
@@ -571,7 +595,7 @@ createServer(async (req, res) => {
       JSON.stringify(
         await handle(
           JSON.parse(raw),
-          req.headers.authorization || "",
+          req.headers["x-roamly-session"] || req.headers.authorization || "",
           req.socket.remoteAddress,
         ),
       ),
@@ -585,4 +609,4 @@ createServer(async (req, res) => {
       }),
     );
   }
-}).listen(Number(env.PORT || 8080));
+}).listen(Number(env.PORT || 8080), "0.0.0.0");

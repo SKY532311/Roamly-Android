@@ -3,6 +3,7 @@
   content="width=device-width,initial-scale=1"
 /><title>Roamly</title>
 <style>
+  .signup{width:100%;border-radius:32px;margin-bottom:12px}
   * {
     box-sizing: border-box;
   }
@@ -368,6 +369,35 @@
     query = "";
     if (["Home", "Explore", "Hosts", "Dining"].includes(page)) render();
   }
+  function useLocation(pin = false) {
+    if (nativeApp) {
+      location.href = pin ? "roamly://pin" : "roamly://locate";
+      return;
+    }
+    if (!navigator.geolocation)
+      return alert("Please enter your location manually.");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (pin) return receivePin(coords.latitude, coords.longitude, "", "");
+        const listings = people
+          .filter((p) => p[4] && p[12])
+          .map((p) => {
+            const x =
+                (coords.longitude - p[12].lng) *
+                Math.cos((coords.latitude * Math.PI) / 180),
+              y = coords.latitude - p[12].lat;
+            return [Math.hypot(x, y) * 111, p[9] || p[1]];
+          })
+          .sort((a, b) => a[0] - b[0]);
+        if (!listings.length || listings[0][0] > 25) return located("");
+        if (confirm("Search nearby listings in " + listings[0][1] + "?"))
+          located(listings[0][1]);
+      },
+      () =>
+        alert("Location unavailable. Enter your city or coordinates manually."),
+      { enableHighAccuracy: pin, timeout: 18000 },
+    );
+  }
   function locationForm() {
     const choices = [
       ...new Set(
@@ -385,11 +415,8 @@
       choices.map((v) => '<option value="' + esc(v) + '"></option>').join("") +
       "</datalist>" +
       row(
-        btn(
-          "Use current location",
-          "location.href=\'roamly://locate\'",
-          "plain",
-        ) + btn("My city", "detected=destination=query=\'\';render()", "light"),
+        btn("Use current location", "useLocation()", "plain") +
+          btn("My city", "detected=destination=query=\'\';render()", "light"),
       )
     );
   }
@@ -430,7 +457,7 @@
     return (
       "<h3>Public listing location</h3>" +
       field("Street address", "address", v.address) +
-      '<div class=row><button type=button class=light onclick="location.href=\'roamly://pin\'">Use GPS</button><button type=button class=light onclick="searchPin(this.form)">Find address</button></div><p id=pinStatus>Check the pin before publishing. Correct the coordinates if needed.</p>' +
+      '<div class=row><button type=button class=light onclick="useLocation(true)">Use GPS</button><button type=button class=light onclick="searchPin(this.form)">Find address</button></div><p id=pinStatus>Check the pin before publishing. Correct the coordinates if needed.</p>' +
       row(
         field("Latitude", "lat", v.lat, "number", "step=any min=-90 max=90") +
           field(
@@ -454,6 +481,15 @@
       .join(", ");
     if (!f.elements.address.value.trim())
       return alert("Enter the street address first");
+    if (!nativeApp) {
+      window.open(
+        "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent(q),
+        "_blank",
+        "noopener",
+      );
+      return;
+    }
     location.href = "roamly://search?q=" + encodeURIComponent(q);
   }
   function receivePin(lat, lng, address, city) {
@@ -1119,10 +1155,9 @@
     }
   }
   const preset = "ROAMLY_ENDPOINT";
-  let endpoint = preset.startsWith("https://")
-      ? preset
-      : localStorage.endpoint || "",
-    token = localStorage.session || "";
+  const nativeApp = location.hostname === "appassets.androidplatform.net";
+  const endpoint = nativeApp ? preset : location.origin;
+  let token = localStorage.session || "";
   let ownerLogin = false;
   function auth(reg = false, owner = false) {
     ownerLogin = owner;
@@ -1130,7 +1165,7 @@
     app.innerHTML =
       "<main>" +
       logo +
-      '<h1 style="margin-top:40px">' +
+      '<h1 style="margin-top:20px">' +
       (owner
         ? reg
           ? "Register your restaurant"
@@ -1138,24 +1173,17 @@
         : reg
           ? "Join Roamly"
           : "Welcome back") +
-      "</h1><p>Meet hosts and discover local experiences.</p>" +
-      pic(owner ? "dine" : "meet") +
+      "</h1>" +
+      '<img style="height:clamp(88px,16vh,148px);margin:10px 0 14px" src="' +
+      (owner ? "dine" : "meet") +
+      '.jpg" alt="">' +
       '<form onsubmit="sign(event,' +
       reg +
       ')">' +
-      (preset.startsWith("https://")
-        ? ""
-        : field(
-            "Trusted Roamly server URL",
-            "server",
-            endpoint,
-            "url",
-            'placeholder="https://your-server"',
-          )) +
       (reg ? field("Name", "name") + field("City", "city") : "") +
       field("User ID", "login") +
       field(
-        "Password (10+ characters)",
+        reg ? "Password (10+ characters)" : "Password",
         "password",
         "",
         "password",
@@ -1167,7 +1195,7 @@
       btn(
         reg ? "Already a member? Log in" : "Sign up",
         "auth(" + !reg + "," + owner + ")",
-        "light",
+        "light signup",
       ) +
       (owner
         ? btn("Customer login", "auth()", "plain")
@@ -1184,10 +1212,15 @@
   async function api(action, props = {}) {
     const res = await fetch(endpoint + "/api", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: token },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Roamly-Session": token,
+      },
       body: JSON.stringify({ action, ...props }),
       cache: "no-store",
     });
+    if (!res.headers.get("content-type")?.includes("application/json"))
+      throw Error("Session unavailable. Reopen Roamly and sign in.");
     const data = await res.json();
     if (data.error) {
       if (data.error === "Sign in again") clearSession();
@@ -1224,15 +1257,8 @@
     try {
       let d = Object.fromEntries(new FormData(e.target));
       d.owner = ownerLogin;
-      if (d.server) {
-        let url = new URL(d.server);
-        if (url.protocol !== "https:" || url.username || url.password)
-          throw Error("Use a trusted HTTPS address");
-        endpoint = url.origin;
-        delete d.server;
-      }
       let data = await api(reg ? "register" : "login", { d });
-      localStorage.endpoint = endpoint;
+
       token = localStorage.session = data.token;
       apply(await api("state"));
       root(reg ? "Welcome" : "Home");

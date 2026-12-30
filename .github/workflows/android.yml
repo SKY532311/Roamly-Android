@@ -18,8 +18,11 @@ jobs:
       - run: test -x "$ANDROID_HOME/build-tools/35.0.0/d8" && test -f "$ANDROID_HOME/platforms/android-35/android.jar" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - run: bash build.sh
         env:
-          ROAMLY_URL: ${{ vars.ROAMLY_URL }}
+          ROAMLY_URL: ${{ vars.ROAMLY_URL || 'https://ci.invalid' }}
+      - if: vars.ROAMLY_URL == ''
+        run: echo 'Build verified only. Set repository variable ROAMLY_URL to enable APK downloads.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
+        if: vars.ROAMLY_URL != ''
         with:
           name: Roamly
           path: build/Roamly.apk
