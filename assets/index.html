@@ -284,7 +284,6 @@
     return true;
   }
   function root(p = "Home") {
-
     go(p);
     stack = p === "Home" ? [] : [["Home", 0, "", "All"]];
   }
@@ -332,11 +331,77 @@
           ).toFixed(1)
       : "New";
   }
+  let destination = "",
+    detected = "";
+  function cityKey(value) {
+    const k = (value || "")
+      .normalize("NFKC")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ");
+    return (
+      {
+        "new delhi": "delhi",
+        दिल्ली: "delhi",
+        "नई दिल्ली": "delhi",
+        मनाली: "manali",
+      }[k] || k
+    );
+  }
+  function currentCity() {
+    return destination || detected || people[db.id][1];
+  }
+  function selectCity(value) {
+    destination = value.trim();
+    query = "";
+    if (page === "Home") go("Explore");
+    else render();
+  }
+  function located(value) {
+    if (!db.people) return;
+    if (!value) {
+      alert("Couldn't find your city. Search by city or area instead.");
+      return;
+    }
+    detected = value;
+    destination = "";
+    query = "";
+    if (["Home", "Explore", "Hosts", "Dining"].includes(page)) render();
+  }
+  function locationForm() {
+    const choices = [
+      ...new Set(
+        people
+          .filter((p) => p[4])
+          .flatMap((p) => [p[9] || p[1], p[10]])
+          .filter(Boolean),
+      ),
+    ];
+    return (
+      "<p>Showing places in <b>" +
+      esc(currentCity()) +
+      "</b></p>" +
+      '<form class=row onsubmit="event.preventDefault();selectCity(this.place.value)"><input style="margin:0" type=search list=cities name=place placeholder="City or area, e.g. Manali" maxlength=60><button style="width:auto">Search</button></form><datalist id=cities>' +
+      choices.map((v) => '<option value="' + esc(v) + '"></option>').join("") +
+      "</datalist>" +
+      row(
+        btn(
+          "Use current location",
+          "location.href=\'roamly://locate\'",
+          "plain",
+        ) + btn("My city", "detected=destination=query=\'\';render()", "light"),
+      )
+    );
+  }
   function results() {
     let s = people
       .map(([name, city, bio, img, type, cap], i) => {
         if (
           i === db.id ||
+          (page !== "Saved" &&
+            ![people[i][9] || city, people[i][10]].some(
+              (v) => cityKey(v) === cityKey(currentCity()),
+            )) ||
           !type ||
           (page === "Saved" && !starred(i)) ||
           (page === "Hosts" && type !== "Host") ||
@@ -351,7 +416,7 @@
         return box(
           row(
             pic(img, "thumb") +
-              `<div class=grow onclick="go('Details',${i})"><strong>${esc(name)}</strong><br>${rating(i)} · ${esc(city)}<br><small>${type} · Up to ${cap}</small><br><b>View details →</b></div>` +
+              `<div class=grow onclick="go('Details',${i})"><strong>${esc(name)}</strong><br>${rating(i)} · ${esc([people[i][10], people[i][9] || city].filter(Boolean).join(", "))}<br><small>${type} · Up to ${cap}</small><br><b>View details →</b></div>` +
               heart(i),
           ),
         );
@@ -408,7 +473,8 @@
         ) +
         "<p>Hello,</p><h1>" +
         esc(me[0].split(" ")[0]) +
-        ' 👋</h1><p>Ready for your next adventure?</p><form onsubmit="event.preventDefault();go(\'Explore\',0,this.q.value)"><input name=q placeholder="⌕　Where are you going?"></form>';
+        " 👋</h1>" +
+        locationForm();
       s += [
         [
           "Find a Host",
@@ -443,18 +509,19 @@
           ["Delhi", "Goa", "Jaipur", "Mumbai"]
             .map(
               (c) =>
-                `<button class=city style="background-image:linear-gradient(transparent 45%,#000b),url(${c}.jpg)" onclick="go('Explore',0,'${c}')">${c}</button>`,
+                `<button class=city style="background-image:linear-gradient(transparent 45%,#000b),url(${c}.jpg)" onclick="selectCity('${c}')">${c}</button>`,
             )
             .join(""),
         ) +
-        "<p><small>Explore community listings · Times in IST</small></p>";
+        "<h3>Places near your destination</h3><div id=results></div><small>Times in IST</small>";
     }
     if (["Hosts", "Dining", "Explore", "Saved"].includes(page)) {
       title =
         { Hosts: "Find a Host", Dining: "Restaurant Collaborations" }[page] ||
         page;
       s =
-        `<input placeholder="Search city, name or experience" value="${esc(query)}" oninput="query=this.value;results()">` +
+        (page === "Saved" ? "" : locationForm()) +
+        `<input placeholder="Filter by name or experience" value="${esc(query)}" oninput="query=this.value;results()">` +
         row(
           (page === "Hosts"
             ? []
@@ -486,7 +553,7 @@
             "</strong><br>" +
             rating(idx) +
             " · " +
-            esc(a[1]) +
+            esc([a[10], a[9] || a[1]].filter(Boolean).join(", ")) +
             "</div>" +
             heart(idx),
         ) +
@@ -656,7 +723,13 @@
         "<p>" +
         esc(me[2]) +
         "</p>" +
-        ["Activity", "Saved", "Hosting", "Settings"]
+        [
+          "Activity",
+          "Saved",
+          "Hosting",
+          ...(db.admin ? ["Approvals"] : []),
+          "Settings",
+        ]
           .map((t) => link(row(t + "<b>›</b>"), t, 0, "card"))
           .join("");
     }
@@ -665,54 +738,125 @@
       s = form(
         field("Name", "name", p[0]) +
           field("City", "city", p[1]) +
-          field("About you or your listing", "bio", p[2]),
+          field("About you or your listing", "bio", p[2]) +
+          "<small>Changing your name or city requires a new approval.</small>",
       );
     }
-    if (page === "Hosting")
+    if (page === "Approvals" && db.admin) {
       s =
-        pic(me[7] || "room") +
-        "<h2>List your space</h2><p>Visible to all members. Prices are per booking in INR.</p>" +
-        form(
-          field("City", "city", me[1]) +
-            "<label>Listing type<select name=type>" +
-            ["Host", "Restaurant", "Café"]
-              .map(
-                (t) =>
-                  "<option " +
-                  (me[4] === t ? "selected" : "") +
-                  ">" +
-                  t +
-                  "</option>",
-              )
-              .join("") +
-            "</select></label>" +
-            field(
-              "Price per booking (₹, 0 for free)",
-              "price",
-              me[8],
-              "number",
-              "min=0 max=100000",
-            ) +
-            field("Guests", "cap", me[5] || 2, "number", "min=1 max=20") +
-            field(
-              "Room details or collaboration offer",
-              "bio",
-              me[4] ? me[2] : "",
-            ) +
-            "<label>Cover photo<select name=cover>" +
-            ["room", "home", "cabin", "house", "urban", "cafe"]
-              .map(
-                (t) =>
-                  "<option " +
-                  (me[7] === t ? "selected" : "") +
-                  ">" +
-                  t +
-                  "</option>",
-              )
-              .join("") +
-            "</select></label>",
-          "Save listing",
-        );
+        db.pending
+          .map(({ uid, login }) =>
+            box(
+              "<strong>" +
+                esc(people[uid][0]) +
+                "</strong><br>@" +
+                esc(login) +
+                " · " +
+                esc(people[uid][1]) +
+                "<p>" +
+                esc(people[uid][2]) +
+                "</p>" +
+                row(
+                  btn("Approve", `moderate(${uid},'Approved')`) +
+                    btn("Reject", `moderate(${uid},'Rejected')`, "light"),
+                ),
+            ),
+          )
+          .join("") || box("No pending requests.");
+    }
+    if (page === "Hosting") {
+      s = box(
+        "<h2>Profile verification</h2><p>" +
+          esc(me[0]) +
+          " · " +
+          esc(me[1]) +
+          "</p><b>" +
+          db.approval +
+          "</b>" +
+          (["Approved", "Pending"].includes(db.approval)
+            ? ""
+            : btn("Request admin approval", "change('apply',{},0,render)")) +
+          btn("Refresh status", "change('state',{},0,render)", "plain"),
+      );
+      s +=
+        "<h3>Listing subscriptions</h3><p>30 days · Manual renewal · One listing per account. Changing category replaces your listing.</p>";
+      s += ["Property", "Restaurant"]
+        .map((kind, i) =>
+          box(
+            "<strong>" +
+              kind +
+              (i ? " & café" : "") +
+              " · ₹" +
+              (i ? 299 : 99) +
+              "</strong>" +
+              (db.plans[kind] > Date.now()
+                ? "<p>Active until " +
+                  new Date(db.plans[kind]).toLocaleString() +
+                  "</p>"
+                : db.approval === "Approved"
+                  ? btn("Subscribe", `purchase('${kind}',false)`) +
+                    btn("Check payment", `purchase('${kind}',true)`, "light")
+                  : "<p>Requires admin approval</p>"),
+          ),
+        )
+        .join("");
+      if (
+        db.approval === "Approved" &&
+        Object.values(db.plans).some((x) => x > Date.now())
+      )
+        s +=
+          pic(me[7] || "room") +
+          "<h2>List your space</h2><p>Visible to all members. Prices are per booking in INR.</p>" +
+          form(
+            field("Property city", "city", me[9] || me[1]) +
+              '<label>Area or neighbourhood (optional)<input name=area maxlength=60 value="' +
+              esc(me[10] || "") +
+              '"></label>' +
+              "<label>Listing type<select name=type>" +
+              ["Host", "Restaurant", "Café"]
+                .filter(
+                  (t) =>
+                    db.plans[t === "Host" ? "Property" : "Restaurant"] >
+                    Date.now(),
+                )
+                .map(
+                  (t) =>
+                    "<option " +
+                    (me[4] === t ? "selected" : "") +
+                    ">" +
+                    t +
+                    "</option>",
+                )
+                .join("") +
+              "</select></label>" +
+              field(
+                "Price per booking (₹, 0 for free)",
+                "price",
+                me[8],
+                "number",
+                "min=0 max=100000",
+              ) +
+              field("Guests", "cap", me[5] || 2, "number", "min=1 max=20") +
+              field(
+                "Room details or collaboration offer",
+                "bio",
+                me[4] ? me[2] : "",
+              ) +
+              "<label>Cover photo<select name=cover>" +
+              ["room", "home", "cabin", "house", "urban", "cafe"]
+                .map(
+                  (t) =>
+                    "<option " +
+                    (me[7] === t ? "selected" : "") +
+                    ">" +
+                    t +
+                    "</option>",
+                )
+                .join("") +
+              "</select></label>",
+            "Save listing",
+          );
+    }
     if (page === "Settings")
       s =
         box(
@@ -774,7 +918,7 @@
     let d = Object.fromEntries(new FormData(e.target)),
       id = db.id,
       m = people[id];
-    if (Object.values(d).some((v) => !v.trim()))
+    if (Object.entries(d).some(([k, v]) => k !== "area" && !v.trim()))
       return alert("Please complete all fields.");
     switch (page) {
       case "Request":
@@ -816,13 +960,19 @@
             'placeholder="https://your-server"',
           )) +
       (reg ? field("Name", "name") + field("City", "city") : "") +
-      field("Username", "login") +
-      field("Password", "password", "", "password", "minlength=10") +
+      field("User ID", "login") +
+      field(
+        "Password (10+ characters)",
+        "password",
+        "",
+        "password",
+        "minlength=10",
+      ) +
       "<button>" +
-      (reg ? "Create account" : "Sign in") +
+      (reg ? "Sign up" : "Log in") +
       " →</button></form>" +
       btn(
-        reg ? "Already a member? Sign in" : "Create account",
+        reg ? "Already a member? Log in" : "Sign up",
         "auth(" + !reg + ")",
         "light",
       ) +
@@ -847,6 +997,7 @@
     people = db.people;
   }
   function clearSession() {
+    destination = detected = "";
     localStorage.removeItem("session");
     token = "";
     db = {};
@@ -911,6 +1062,12 @@
       busy = false;
     }
   }
+  function moderate(to, status) {
+    change("reviewProfile", {}, to, render, { status });
+  }
+  function purchase(kind, verify) {
+    change(verify ? "checkPlan" : "subscribe", { kind }, 0, render);
+  }
   function payment(key, verify) {
     change(verify ? "verify" : "pay", {}, 0, render, { key });
   }
@@ -928,7 +1085,11 @@
         root();
         return;
       }
-      if (JSON.stringify(data) === JSON.stringify(db)) return;
+      if (
+        JSON.stringify(data) === JSON.stringify(db) ||
+        document.activeElement?.name === "place"
+      )
+        return;
       if (
         [
           "Chat",

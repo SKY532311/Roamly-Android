@@ -1,7 +1,9 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-import subprocess,os,time
-server=subprocess.Popen(['node','server.mjs'],env={**os.environ,'PORT':'8187','DB_PATH':':memory:','RZP_ID':'','RZP_SECRET':''})
+import subprocess,os,time,sqlite3,tempfile
+tmp=tempfile.TemporaryDirectory()
+path=tmp.name+"/test.db"
+server=subprocess.Popen(['node','server.mjs'],env={**os.environ,'PORT':'8187','DB_PATH':path,'RZP_ID':'','RZP_SECRET':''})
 try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
@@ -10,23 +12,48 @@ try:
    p.set_default_timeout(5500)
    p.on('pageerror',lambda e:print('ERROR',e))
    p.on('dialog',lambda d:(print('Dialog',d.message),d.dismiss()))
-   p.route('http://127.0.0.1:8187/index.html',lambda r:r.fulfill(content_type='text/html',body=Path('assets/index.html').read_text().replace('ROAMLY_ENDPOINT','https://example.org').replace('preset.startsWith("https://") ? preset','preset.startsWith("https://") ? location.origin')))
+   p.route('http://127.0.0.1:8187/index.html',lambda r:r.fulfill(content_type='text/html',body=Path('assets/index.html').read_text().replace('ROAMLY_ENDPOINT','http://127.0.0.1:8187').replace('preset.startsWith("https://")','true').replace('preset.startsWith("https://") ? preset','preset.startsWith("https://") ? location.origin')))
    p.route('**/*.jpg',lambda r:r.fulfill(path='assets/'+r.request.url.split('/')[-1]))
    p.goto('http://127.0.0.1:8187/index.html')
    p.evaluate("endpoint=location.origin")
-   p.get_by_text('Create account').first.click()
+   p.get_by_text('Sign up').first.click()
    for k,v in dict(name=name,city='Delhi',login=name,password='testing12345').items():p.fill('[name='+k+']',v)
-   p.get_by_text('Create account').first.click()
+   p.get_by_text('Sign up').first.click()
    click(p,'Skip')
    return p
   def click(p,t):p.get_by_text(t,exact=True).first.click()
   a=user('Arjun')
+  def fixture(uid):
+   with sqlite3.connect(path) as conn:
+    conn.execute("INSERT INTO approvals VALUES(?, 'Approved')",(uid,))
+    conn.execute("INSERT INTO plans(uid,kind,expires) VALUES(?,'Property',?)",(uid,int(time.time()*1000)+86400000))
+  fixture(0)
+  a.reload()
   click(a,'Profile')
   a.get_by_text('Hosting').first.click()
   a.fill('[name=bio]','Private room')
   click(a,'Save listing →')
   a.get_by_text('Private room').first.wait_for()
+  c=user('Manav')
+  fixture(1)
+  c.reload()
+  click(c,'Profile')
+  c.get_by_text('Hosting').first.click()
+  c.fill('[name=city]','Manali')
+  c.fill('[name=area]','Old Manali')
+  c.fill('[name=bio]','Mountain house')
+  click(c,'Save listing →')
+  c.get_by_text('Mountain house').first.wait_for()
   b=user('Meera')
+  assert b.get_by_text('Arjun',exact=True).count()==1
+  assert b.get_by_text('Manav',exact=True).count()==0
+  for loc in ['Manali','मनाली','Old Manali']:
+   b.fill('[name=place]',loc)
+   click(b,'Search')
+   assert b.get_by_text('Arjun',exact=True).count()==0
+   assert b.get_by_text('Manav',exact=True).count()==1
+  click(b,'My city')
+  click(b,'Home')
   click(b,'Explore')
   click(b,'Arjun')
   click(b,'Message')
@@ -49,11 +76,11 @@ try:
   click(b,'Sign out')
   b.fill('[name=login]','Meera')
   b.fill('[name=password]','testing12345')
-  b.get_by_text('Sign in').first.click()
+  b.get_by_text('Log in').first.click()
   click(b,'Profile')
   b.get_by_text('Activity').first.click()
   b.get_by_text('Accepted').first.wait_for()
-  print('PASS two accounts, messages, booking, logout and login')
+  print('PASS Delhi and Manali filters, three accounts, messages, booking, logout and login')
 finally:
  server.terminate()
  server.wait()

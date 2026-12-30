@@ -6,6 +6,8 @@ const env = process.env,
   db = new DatabaseSync(env.DB_PATH || "roamly.db");
 db.exec(`PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,login TEXT UNIQUE,salt TEXT,hash BLOB,profile TEXT);
+CREATE TABLE IF NOT EXISTS approvals(uid INTEGER PRIMARY KEY,status TEXT);
+CREATE TABLE IF NOT EXISTS plans(uid INTEGER,kind TEXT,expires INTEGER DEFAULT 0,ref TEXT,link TEXT,url TEXT,PRIMARY KEY(uid,kind));
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER,expires INTEGER);
 CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,sender INTEGER,target INTEGER,msg TEXT);
 CREATE TABLE IF NOT EXISTS stars(uid INTEGER,target INTEGER,PRIMARY KEY(uid,target));
@@ -111,6 +113,18 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
     .all()
     .map((r) => JSON.parse(r.profile));
   id--;
+  const admin =
+    String(id + 1) === env.ADMIN_USER_ID &&
+    sql("select login from users where id=?").get(id + 1).login ===
+      env.ADMIN_LOGIN;
+  const approval = (uid) =>
+    sql("SELECT status FROM approvals WHERE uid=?").get(uid)?.status ||
+    "Unverified";
+  const plan = (uid, kind) =>
+    sql("SELECT * FROM plans WHERE uid=? AND kind=?").get(uid, kind);
+  const kindOf = (t) => (t === "Host" ? "Property" : "Restaurant");
+  const active = (uid, kind) =>
+    approval(uid) === "Approved" && plan(uid, kind)?.expires > Date.now();
   let m = people[id],
     p = people[to];
   if (["Chat", "Review", "star", "request"].includes(action))
@@ -118,10 +132,94 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
   switch (action) {
     case "state":
       break;
+    case "apply":
+      check(!["Pending", "Approved"].includes(approval(id)));
+      sql("INSERT OR REPLACE INTO approvals VALUES(?, 'Pending')").run(id);
+      break;
+    case "reviewProfile":
+      check(
+        admin &&
+          Number.isInteger(to) &&
+          to !== id &&
+          people[to] &&
+          approval(to) === "Pending" &&
+          ["Approved", "Rejected"].includes(status),
+        "Admin approval required",
+      );
+      sql("UPDATE approvals SET status=? WHERE uid=?").run(status, to);
+      break;
+    case "subscribe":
+    case "checkPlan": {
+      const kind = d.kind;
+      check(
+        ["Property", "Restaurant"].includes(kind) &&
+          approval(id) === "Approved",
+        "Profile approval required",
+      );
+      const amount = kind === "Property" ? 9900 : 29900;
+      const old = plan(id, kind);
+      check(!active(id, kind), "Plan already active");
+      if (!old?.link) {
+        check(action === "subscribe", "Start checkout first");
+        check(configured, "Merchant setup required");
+        const ref = "sub-" + secret().slice(0, 24);
+        check(!old?.ref, "Checkout in progress");
+        sql("INSERT OR REPLACE INTO plans(uid,kind,ref) VALUES(?,?,?)").run(
+          id,
+          kind,
+          ref,
+        );
+        try {
+          const r = await razor("", {
+            amount,
+            currency: "INR",
+            reference_id: ref,
+            description: "Roamly " + kind + " listing for 30 days",
+            accept_partial: false,
+          });
+          check(r.id && r.short_url);
+          sql("UPDATE plans SET link=?,url=? WHERE ref=?").run(
+            r.id,
+            r.short_url,
+            ref,
+          );
+          return { url: r.short_url };
+        } catch (e) {
+          sql("DELETE FROM plans WHERE ref=? AND link IS NULL").run(ref);
+          throw e;
+        }
+      }
+      const r = await razor("/" + encodeURIComponent(old.link));
+      check(
+        r.id === old.link &&
+          r.reference_id === old.ref &&
+          r.amount === amount &&
+          r.currency === "INR",
+      );
+      if (["expired", "cancelled"].includes(r.status)) {
+        sql("DELETE FROM plans WHERE ref=?").run(old.ref);
+        check(false, "Checkout expired. Start again.");
+      }
+      if (r.status !== "paid") {
+        if (action === "subscribe") return { url: old.url };
+        check(false, "Payment has not cleared yet");
+      }
+      check(r.amount_paid === amount);
+      sql(
+        "UPDATE plans SET expires=?,link=NULL,ref=NULL,url=NULL WHERE ref=?",
+      ).run(Date.now() + 2592000000, old.ref);
+      break;
+    }
     case "Edit":
+      if (str("name", 60) !== m[0] || str("city", 60) !== m[1])
+        sql("DELETE FROM approvals WHERE uid=?").run(id);
       m.splice(0, 3, str("name", 60), str("city", 60), str("bio"));
       break;
     case "Hosting":
+      check(
+        active(id, kindOf(d.type)),
+        "An approved profile and matching active subscription are required",
+      );
       check(
         ["Host", "Restaurant", "Café"].includes(d.type) &&
           ["room", "home", "cabin", "house", "urban", "cafe"].includes(d.cover),
@@ -135,7 +233,7 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
       m.splice(
         1,
         8,
-        str("city", 60),
+        m[1],
         str("bio"),
         d.cover,
         d.type,
@@ -144,6 +242,8 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
         d.cover,
         +d.price,
       );
+      m[9] = str("city", 60);
+      m[10] = d.area ? str("area", 60) : "";
       break;
     case "Chat":
       sql("INSERT INTO messages(sender,target,msg) VALUES(?,?,?)").run(
@@ -168,6 +268,7 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
       );
       break;
     case "request": {
+      check(active(to, kindOf(p[4])), "This listing is unavailable");
       check(
         p[4] &&
           Number.isInteger(+d.guests) &&
@@ -269,7 +370,21 @@ async function handle({ action, d = {}, to, key, status }, token, ip) {
     sql("UPDATE users SET profile=? WHERE id=?").run(JSON.stringify(m), id + 1);
   return {
     id,
-    people,
+    approval: approval(id),
+    admin,
+    pending: admin
+      ? sql(
+          "SELECT uid,login FROM approvals JOIN users ON users.id=uid+1 WHERE status='Pending' AND uid!=?",
+        ).all(id)
+      : [],
+    plans: Object.fromEntries(
+      ["Property", "Restaurant"].map((k) => [k, plan(id, k)?.expires || 0]),
+    ),
+    people: people.map((profile, i) => {
+      if (profile[4] && !active(i, kindOf(profile[4])) && i !== id)
+        profile[4] = null;
+      return profile;
+    }),
     stars: Object.fromEntries(
       sql("SELECT target FROM stars WHERE uid=?")
         .all(id)
